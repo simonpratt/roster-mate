@@ -626,7 +626,8 @@ Drawn in `docs/designs/History.dc.html` and `HistoryEmpty.dc.html`.
 
 ### 6.7 Roster emails (`/emails`)
 
-Who gets a roster email (§6.8) after each import (SIM-51). Reached from the ⋯ menu, which shows it
+Who gets the roster email (§6.8) after each import and the roster changes email (§6.9) after later
+changes. Reached from the ⋯ menu, which shows it
 only when email is set up. Header: back arrow (to `/`) and title "Roster emails". The recipients
 live on the server, so the screen needs a connection: on opening it loads them with
 `GET /api/recipients`, and shows the offline state when the phone is offline or the call fails, as
@@ -634,8 +635,8 @@ Import does (§6.4). There is no loading copy; the list appears when the call an
 
 ```
   ←  Roster emails
-  When you import a roster, its shifts are emailed to everyone
-  here. Babysitters and notes are left out.
+  Everyone here is emailed when you import a roster, and when
+  shifts change after that. Babysitters and notes are left out.
   ● Last sent Fri 2 Oct, 6:03 pm to 2 people   ← last-send line
   ┌──────────────────────────────────────┐
   │ nan.pop@example.com                 › │
@@ -647,12 +648,13 @@ Import does (§6.4). There is no loading copy; the list appears when the call an
   [        +  Add recipient        ]        ← secondary
 ```
 
-- **Intro**: "When you import a roster, its shifts are emailed to everyone here. Babysitters and
-  notes are left out." in `text-muted`.
+- **Intro**: "Everyone here is emailed when you import a roster, and when shifts change after that.
+  Babysitters and notes are left out." in `text-muted`.
 - **Last-send line** (`role="status"`, 13 px): an 8 px dot then the text. Sent: `ok` dot, "Last sent
   {short date}, {time} to {n} people" ("to 1 person") in `text-muted`. Failed: `danger` dot and text,
-  "Last email failed {short date}, {time}. Check the server log." Hidden before the first roster
-  email. Date and time as History's headings (§6.6), with "Today" and "Yesterday".
+  "Last email failed {short date}, {time}. Check the server log." It covers the
+  latest of either email, and is hidden before the first. Date and time as History's headings
+  (§6.6), with "Today" and "Yesterday".
 - **Rows**: one per recipient in the order added, a 64 px-minimum button on `cell` with a
   `cell-line` border: the address (15 px, medium, truncated with an ellipsis) over "Babysitter:
   {name}" or "No babysitter" in `text-muted`, and a chevron. Accessible name "{address}, babysitter
@@ -706,6 +708,21 @@ client's system sans-serif and monospace.
 - **Footer**: "A Night shift is listed on the date it starts. Shifts can still change after a
   roster comes out." then, over a rule, "Sent by Roster Mate when a new roster was imported."
 - A plain-text part carries the same: subject line, then one line per date ("Mon 26 Oct  N  Night").
+
+### 6.9 The roster changes email
+
+What a recipient receives when shifts change outside an import
+(`docs/designs/RosterChangesMessage.dc.html`). Same card, fonts and chip colours as §6.8, light only.
+
+- **Subject**: "Roster changes: {first date} – {last date}", or the one date ("Roster changes: 3
+  Nov"), with the year as §6.8.
+- **Preheader**: the first three changes, "Tue 3 Nov: Early → Late, Thu 5 Nov: Night → Day off".
+- **Card**: "ROSTER CHANGES" eyebrow, then "{n} shifts changed" ("1 shift changed") as the heading.
+- **Rows**: only the changed dates, in date order: the date, the old code's chip, an arrow, the new
+  code's chip, then "Early → Late". An unrostered date shows "–" and "Not rostered".
+- **Footer**: "A Night shift is listed on the date it starts." then, over a rule, "Sent by Roster
+  Mate when shifts changed."
+- A plain-text part carries the same, one line per date ("Tue 3 Nov: Early → Late").
 
 ## 7. Cross-cutting behaviour
 
@@ -769,8 +786,9 @@ client's system sans-serif and monospace.
 | Calendar cell | swapped from {code label} (accessible name only) · +{n} (more events) |
 | Events | Notes and events (the date sheet's heading) · Add a note or event · Remove event: {text} |
 | History | History · Every change to a shift, newest first. · Not synced yet · {n} changes / 1 change · Today · Yesterday · Date sheet · Import · Edit · {n} shifts · No shift changes yet. Shifts you change or import show here. |
-| Roster emails | Roster emails · When you import a roster, its shifts are emailed to everyone here. Babysitters and notes are left out. · Last sent {date}, {time} to {n} people / 1 person · Last email failed {date}, {time}. Check the server log. · Babysitter: {name} · No babysitter · No one gets your roster yet. Add an email address to send each new roster to. · Add recipient · Edit recipient · Email address · Who this address belongs to. Their babysitting dates aren’t emailed. · Remove recipient · Enter an email address like nan@example.com. · That address is already on the list. · Couldn’t save. Check your connection and try again. · Roster emails need a connection / Reconnect to your home network to change who gets your roster. |
+| Roster emails | Roster emails · Everyone here is emailed when you import a roster, and when shifts change after that. Babysitters and notes are left out. · Last sent {date}, {time} to {n} people / 1 person · Last email failed {date}, {time}. Check the server log. · Babysitter: {name} · No babysitter · No one gets your roster yet. Add an email address to send each new roster to. · Add recipient · Edit recipient · Email address · Who this address belongs to. Their babysitting dates aren’t emailed. · Remove recipient · Enter an email address like nan@example.com. · That address is already on the list. · Couldn’t save. Check your connection and try again. · Roster emails need a connection / Reconnect to your home network to change who gets your roster. |
 | Roster email | New roster: {first} – {last} · NEW ROSTER · {n} working shifts over {w} weeks. · Week of {Mon date} · Not rostered · A Night shift is listed on the date it starts. Shifts can still change after a roster comes out. · Sent by Roster Mate when a new roster was imported. |
+| Roster changes email | Roster changes: {first} – {last} · Roster changes: {date} · ROSTER CHANGES · {n} shifts changed / 1 shift changed · {Mon date}: {from} → {to} · Not rostered · A Night shift is listed on the date it starts. · Sent by Roster Mate when shifts changed. |
 | Sign out with pending | You have {n} pending edits. Signing out keeps them on this phone, but they won't sync until you sign in again. |
 
 Tone: short, plain, second person, no exclamation marks, no technical terms ("sync" is the one
@@ -827,3 +845,5 @@ doesn't want, and the ticket specs still stand on their own.
 - SIM-58: a Light mode canvas page with the calendar and date sheet in the light theme
   (`LightCalendar.dc.html`, `LightDateSheet.dc.html`) and every token's light value, including the
   new `today`, `today-surface` and `accent` (`LightTokens.dc.html`).
+- Roster changes email: the new email (`RosterChangesMessage.dc.html`, §6.9) and the Roster emails
+  intro naming both emails (`RosterEmails.dc.html`, §6.7); CONTEXT.md gains **Roster changes email**.

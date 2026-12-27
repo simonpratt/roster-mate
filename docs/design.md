@@ -67,7 +67,8 @@ package.json, pnpm-workspace.yaml, pnpm-lock.yaml   the pnpm workspace
   internal/api          HTTP handlers (sync, extract, session)
   internal/extract      Anthropic client + prompt + response parsing
   internal/extract/fakeanthropic   the one shared fake Messages API (fixture: roster.json)
-  internal/mail         the roster email: view model, embedded templates (templates/)
+  internal/mail         the roster and roster changes emails: view models, embedded templates
+                        (templates/), the mailer and its ticker
   internal/web          serves the built frontend + SPA fallback
 /apps/web               Vite + React + TypeScript + Tailwind app
   embed.go              package web: embeds dist/ (dist/.gitkeep committed)
@@ -75,10 +76,10 @@ package.json, pnpm-workspace.yaml, pnpm-lock.yaml   the pnpm workspace
   src/sync              sync engine
   src/shifts            shift codes, labels, colours (mirrors server)
   src/routes            Login, Calendar, Import, Babysitters
-/apps/email             React Email source of the roster email (own workspace package,
+/apps/email             React Email source of both emails (own workspace package,
                         roster-mate-email; dev only, never in the image)
-  src/RosterEmail.tsx   the email, with Go template actions as text
-  src/write.ts          `render` script: writes internal/mail/templates/roster.html.tmpl
+  src/RosterEmail.tsx, src/ChangesEmail.tsx   the emails, with Go template actions as text
+  src/write.ts          `render` script: writes internal/mail/templates/*.html.tmpl
 /test/e2e               Playwright suite (own workspace package, roster-mate-e2e)
   playwright.config.ts  phone project, webServer for the binary and the fake Claude
   fixtures/             test (reset + clock), env, files/roster.jpg
@@ -164,18 +165,20 @@ CREATE TABLE shift_changes (            -- migration 0005, ADR 0004
   from_code  TEXT,                    -- NULL: the date had no row, or the reserved null code
   to_code    TEXT,                    -- NULL only for the reserved tombstone
   source     TEXT,                    -- 'sheet' | 'import' | NULL (unknown: an older client)
-  edited_at  INTEGER NOT NULL
+  edited_at  INTEGER NOT NULL,
+  recorded_at INTEGER NOT NULL DEFAULT 0, -- migration 0007; unix ms, the server's clock; not synced
+  emailed_at INTEGER                  -- migration 0007; when an email covered it, NULL = unsent; not synced
 );
 CREATE TABLE recipients (               -- migration 0006, ADR 0005; server-only, never synced
   position   INTEGER PRIMARY KEY,     -- list order, 0-based
   email      TEXT NOT NULL UNIQUE COLLATE NOCASE,
   babysitter TEXT NOT NULL DEFAULT '' -- '' = no babysitter
 );
-CREATE TABLE roster_email_sends (       -- migration 0006; one row per roster email
+CREATE TABLE roster_email_sends (       -- migration 0006; one row per roster or roster changes email
   id         INTEGER PRIMARY KEY,
   sent_at    INTEGER NOT NULL,        -- unix ms
-  first_date TEXT NOT NULL,           -- 'YYYY-MM-DD', the email's Monday
-  last_date  TEXT NOT NULL,           -- its Sunday
+  first_date TEXT NOT NULL,           -- 'YYYY-MM-DD', the roster email's Monday, or the first changed date
+  last_date  TEXT NOT NULL,           -- its Sunday, or the last changed date
   recipients INTEGER NOT NULL,        -- how many were sent to successfully
   ok         INTEGER NOT NULL         -- 1 = every recipient succeeded
 );
@@ -191,6 +194,8 @@ added `shift_changes`, the shift history (`docs/adr/0004-shift-history-recorded-
 nothing is backfilled, so history starts with that release, and shift changes are never purged.
 Migration 0006 added `recipients` and `roster_email_sends` for roster emails
 (`docs/adr/0005-roster-emails-sent-by-the-server.md`); both live only on the server.
+Migration 0007 added `recorded_at` and `emailed_at` to `shift_changes` for the roster changes email
+(`docs/adr/0006-shift-changes-are-the-email-queue.md`); earlier changes count as emailed.
 
 ### Client (Dexie / IndexedDB)
 
@@ -432,30 +437,50 @@ its first date and the Sunday on or after its last, by calendar-date arithmetic 
 The mailer then reads the recipients (none: nothing is sent or recorded), the span's codes
 (`store.ShiftsBetween`, null codes left out, so those dates are unrostered), builds and renders
 the email with `today` in `TZ`, and sends one message per recipient in list order, each to that
-address alone. A pending email is lost if the server stops first: `Close()` on shutdown stops the
-timer and logs `roster email dropped at shutdown`.
+address alone. If the server stops first, `Close()` logs `roster email deferred at shutdown` and
+the next start's ticker sends it, since its changes are still unsent.
+
+**Roster changes email** (ADR 0006). `shift_changes` is the queue: a row with a null `emailed_at`
+is unsent. `Mailer.Start()` runs a tick every 10 minutes (`mail.DefaultInterval`), which:
+
+1. marks unsent changes recorded over 24 hours ago as handled;
+2. stops if nothing is unsent, or the newest `recorded_at` is under 5 minutes old
+   (`mail.DefaultQuiet`);
+3. if any unsent change came from an import, sends the roster email for those dates again (it was
+   lost or reached nobody), and stops if it reaches nobody this time;
+4. reduces what is left to one change per date, from the code before the first unsent change to the
+   date's code now, dropping dates before today (in `TZ`) and dates whose code ended up the same;
+5. sends one email of those, if any, and marks everything it read.
+
+Marking sets `emailed_at` without bumping `rev`, and only up to the `rev` the email was built from,
+so an edit synced during a send waits for the next email. The roster email marks every unsent
+change in its whole weeks, whatever the source. With no recipients, changes are marked without a
+send. An email that reached at least one recipient marks its changes; one that reached nobody
+leaves them for the next tick. A mutex keeps the two emails from overlapping.
 
 **Sending.** `mail.Resend` implements `Sender` with `net/http`: `POST {RESEND_BASE_URL}/emails`,
 `Authorization: Bearer <RESEND_API_KEY>`, `User-Agent: roster-mate`, JSON `{from, to: [address],
 subject, html, text}`, a 15 s timeout. A non-2xx answer is the error `resend: status <code>`,
 never the key or the body. A failed recipient is logged (`roster email send failed`, with the
-error only) and not retried; the rest are still sent.
+error only) and the rest are still sent; it is retried only when nobody was reached.
 
-**Send record.** After the sends the mailer logs `roster email` with `first`, `last`, `sent` and
-`failed` (no addresses) and writes one `roster_email_sends` row: the Monday and Sunday,
+**Send record.** After the sends the mailer logs `roster email` or `roster changes email` with `first`, `last`, `sent` and
+`failed` (no addresses) and writes one `roster_email_sends` row: the Monday and Sunday
+(for changes, the first and last changed date),
 `recipients` = how many succeeded and `ok` = every recipient succeeded. `GET /api/recipients`
 reports the newest as `lastSend`.
 
-**Template pipeline.** `apps/email/src/RosterEmail.tsx` builds the HTML from React Email
+**Template pipeline.** `apps/email/src/RosterEmail.tsx` and `ChangesEmail.tsx` (sharing
+`shared.tsx`) build the HTML from React Email
 components (tables, inline styles, light colours, `color-scheme: light` metas, a 560 px card,
-system fonts). Its dynamic parts are Go `html/template` actions written as literal text
-(`{{.Subject}}`, `{{range .Weeks}}`, …). `pnpm --filter ./apps/email render` renders it with
-`@react-email/render` (`pretty: false`) to `apps/server/internal/mail/templates/roster.html.tmpl`,
-which is committed and embedded with `//go:embed`; the package's Vitest fails while the committed
+system fonts). Their dynamic parts are Go `html/template` actions written as literal text
+(`{{.Subject}}`, `{{range .Weeks}}`, …). `pnpm --filter ./apps/email render` renders them with
+`@react-email/render` (`pretty: false`) to `apps/server/internal/mail/templates/roster.html.tmpl`
+and `changes.html.tmpl`, which are committed and embedded with `//go:embed`; the package's Vitest fails while the committed
 file differs from a fresh render. React escapes quotes, so the actions hold no string literals:
 Go precomputes every value, colours included, and each style hole is a whole CSS property value
 so `html/template` accepts it. The plain-text part is the hand-written `text/template`
-`templates/roster.txt.tmpl`: subject, range and summary, then one line per date
+`templates/roster.txt.tmpl` (and `changes.txt.tmpl`): subject, range and summary, then one line per date
 (`Mon 26 Oct  N  Night`, `Fri 20 Nov  –  Not rostered`) under each week's title. The Docker web
 stage installs only `apps/web`, so React Email never reaches the image.
 
@@ -551,7 +576,7 @@ desktop.
 - Fake Resend: `internal/mail/fakeresend` answers `POST /emails` for one bearer key (401
   otherwise), records each accepted email (`Emails()`) and answers 500 for addresses passed to
   `Fail`. The mail package's tests use it, and the app test in `cmd/roster-mate` boots `run()`
-  with `RESEND_BASE_URL` at it and the unexported `mailDelay` shortened. The browser suite starts
+  with `RESEND_BASE_URL` at it and the unexported `mailDelay`, `mailInterval` and `mailQuiet` shortened. The browser suite starts
   no fake Resend: it runs with email on (`RESEND_API_KEY=re_e2e`, `EMAIL_FROM=e2e@example.com`)
   and `RESEND_BASE_URL` at a closed port (`127.0.0.1:18082`), and no spec both adds a recipient
   and imports, so nothing is sent.

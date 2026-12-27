@@ -1,5 +1,7 @@
 import { writeFile } from 'node:fs/promises';
-import { renderTemplate, templatePath } from './render.ts';
+import { changesTemplate, renderTemplate, rosterTemplate } from './render.ts';
 
-await writeFile(templatePath, await renderTemplate());
-console.log(`wrote ${templatePath}`);
+for (const template of [rosterTemplate, changesTemplate]) {
+  await writeFile(template.path, await renderTemplate(template));
+  console.log(`wrote ${template.path}`);
+}

@@ -14,7 +14,8 @@ type Recipient struct {
 	Babysitter string
 }
 
-// RosterEmailSend records one roster email: when it went out, the week it covered, how many
+// RosterEmailSend records one roster email or roster changes email: when it went out, the weeks it
+// covered (for changes, the first and last changed date), how many
 // recipients it reached and whether every one succeeded.
 type RosterEmailSend struct {
 	SentAt     int64 // unix ms
@@ -66,7 +67,7 @@ func (s *Store) ReplaceRecipients(ctx context.Context, list []Recipient) error {
 	return tx.Commit()
 }
 
-// LastRosterEmail returns the newest recorded roster email, or nil when none has been sent.
+// LastRosterEmail returns the newest recorded send of either email, or nil when none has been sent.
 func (s *Store) LastRosterEmail(ctx context.Context) (*RosterEmailSend, error) {
 	var e RosterEmailSend
 	err := s.DB.QueryRowContext(ctx,
@@ -82,7 +83,7 @@ func (s *Store) LastRosterEmail(ctx context.Context) (*RosterEmailSend, error) {
 	return &e, nil
 }
 
-// RecordRosterEmail stores one roster email send.
+// RecordRosterEmail stores one send.
 func (s *Store) RecordRosterEmail(ctx context.Context, e RosterEmailSend) error {
 	if _, err := s.DB.ExecContext(ctx,
 		`INSERT INTO roster_email_sends (sent_at, first_date, last_date, recipients, ok) VALUES (?, ?, ?, ?, ?)`,

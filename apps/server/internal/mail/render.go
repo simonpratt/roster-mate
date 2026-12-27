@@ -1,6 +1,6 @@
-// Package mail builds and renders the roster email (docs/ux-spec.md §6.8). The HTML part is a
-// Go html/template rendered from apps/email's React Email component and committed; the plain-text
-// part is a hand-written text/template. Sending is elsewhere.
+// Package mail builds, renders and sends the roster email (docs/ux-spec.md §6.8) and the roster
+// changes email (§6.9). Each HTML part is a Go html/template rendered from an apps/email React
+// Email component and committed; each plain-text part is a hand-written text/template.
 package mail
 
 import (
@@ -10,12 +10,15 @@ import (
 	texttemplate "text/template"
 )
 
-//go:embed templates/roster.html.tmpl templates/roster.txt.tmpl
+//go:embed templates/*.tmpl
 var templates embed.FS
 
 var (
 	htmlTmpl = htmltemplate.Must(htmltemplate.ParseFS(templates, "templates/roster.html.tmpl"))
 	textTmpl = texttemplate.Must(texttemplate.ParseFS(templates, "templates/roster.txt.tmpl"))
+
+	changesHTMLTmpl = htmltemplate.Must(htmltemplate.ParseFS(templates, "templates/changes.html.tmpl"))
+	changesTextTmpl = texttemplate.Must(texttemplate.ParseFS(templates, "templates/changes.txt.tmpl"))
 )
 
 // RosterEmail is the view the templates fill. Every value is precomputed, colours included,
@@ -46,13 +49,22 @@ type Row struct {
 	DateFg, RowBg, RowLine   string
 }
 
-// Render fills the HTML and plain-text templates with e.
+// Render fills the roster email's HTML and plain-text templates with e.
 func Render(e RosterEmail) (html, text string, err error) {
+	return render(htmlTmpl, textTmpl, e)
+}
+
+// RenderChanges fills the roster changes email's HTML and plain-text templates with e.
+func RenderChanges(e ChangesEmail) (html, text string, err error) {
+	return render(changesHTMLTmpl, changesTextTmpl, e)
+}
+
+func render(html *htmltemplate.Template, text *texttemplate.Template, e any) (string, string, error) {
 	var h, t strings.Builder
-	if err := htmlTmpl.Execute(&h, e); err != nil {
+	if err := html.Execute(&h, e); err != nil {
 		return "", "", err
 	}
-	if err := textTmpl.Execute(&t, e); err != nil {
+	if err := text.Execute(&t, e); err != nil {
 		return "", "", err
 	}
 	return h.String(), t.String(), nil

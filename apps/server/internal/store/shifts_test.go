@@ -252,9 +252,12 @@ func TestShiftsBetween(t *testing.T) {
 		{Date: "2026-11-01", Code: code("SE"), EditedAt: 1}, // last
 		{Date: "2026-11-02", Code: code("E"), EditedAt: 1},  // after
 	}})
-	got, err := s.ShiftsBetween(context.Background(), "2026-10-26", "2026-11-01")
+	got, rev, err := s.ShiftsBetween(context.Background(), "2026-10-26", "2026-11-01")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if rev != 5 {
+		t.Errorf("rev = %d; want 5", rev)
 	}
 	if len(got) != 2 || got["2026-10-26"] != "N" || got["2026-11-01"] != "SE" {
 		t.Errorf("ShiftsBetween = %v; want 26 Oct N and 1 Nov SE", got)

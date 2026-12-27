@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	_ "modernc.org/sqlite" // pure-Go driver, registered as "sqlite"
 )
@@ -28,6 +29,8 @@ var migrationFiles embed.FS
 // Store wraps the open database.
 type Store struct {
 	DB *sql.DB
+	// Now is the server's clock, for when a shift change was recorded (time.Now).
+	Now func() time.Time
 }
 
 // Open opens (creating if needed) $dataDir/roster-mate.db in WAL mode and applies any
@@ -61,7 +64,7 @@ func open(dataDir string, migrations fs.FS) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &Store{DB: db}, nil
+	return &Store{DB: db, Now: time.Now}, nil
 }
 
 // Close closes the database.

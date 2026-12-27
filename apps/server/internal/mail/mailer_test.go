@@ -38,11 +38,13 @@ type mailerEnv struct {
 	st   *store.Store
 	fake *fakeresend.Fake
 	log  *logBuffer
+
+	edits int // edits made so far, the phone's clock
 }
 
 // newMailer wires a Mailer to a temp-dir store holding recipients and the fake Resend, with a
 // short delay and a clock in 2026.
-func newMailer(t *testing.T, recipients ...string) mailerEnv {
+func newMailer(t *testing.T, recipients ...string) *mailerEnv {
 	t.Helper()
 	st, err := store.Open(t.TempDir())
 	if err != nil {
@@ -64,7 +66,7 @@ func newMailer(t *testing.T, recipients ...string) mailerEnv {
 	m.Delay = testDelay
 	m.Now = func() time.Time { return today }
 	t.Cleanup(m.Close)
-	return mailerEnv{m, st, fake, logs}
+	return &mailerEnv{m: m, st: st, fake: fake, log: logs}
 }
 
 // waitFor polls until cond holds or a few seconds pass.
@@ -173,8 +175,8 @@ func TestMailerWithNoRecipientsDoesNothing(t *testing.T) {
 	}
 }
 
-// Close drops a pending email and says so in the log.
-func TestMailerCloseDropsAPendingEmail(t *testing.T) {
+// Close leaves a pending roster email to a later start's ticker, and says so in the log.
+func TestMailerCloseDefersAPendingEmail(t *testing.T) {
 	env := newMailer(t, "nan@example.com")
 	env.m.ImportSynced("2026-11-02", "2026-11-03")
 	env.m.Close()
@@ -183,8 +185,8 @@ func TestMailerCloseDropsAPendingEmail(t *testing.T) {
 	if emails := env.fake.Emails(); len(emails) != 0 {
 		t.Errorf("emails = %+v; want none after Close", emails)
 	}
-	if !strings.Contains(env.log.String(), "roster email dropped at shutdown") {
-		t.Errorf("log lacks the drop:\n%s", env.log.String())
+	if !strings.Contains(env.log.String(), "roster email deferred at shutdown") {
+		t.Errorf("log lacks the deferral:\n%s", env.log.String())
 	}
 }
 

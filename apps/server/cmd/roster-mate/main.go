@@ -31,6 +31,12 @@ import (
 // mailDelay is the roster email's wait after an import syncs; app tests shorten it.
 var mailDelay = mail.DefaultDelay
 
+// mailInterval and mailQuiet pace the roster changes email; app tests shorten them.
+var (
+	mailInterval = mail.DefaultInterval
+	mailQuiet    = mail.DefaultQuiet
+)
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -69,7 +75,8 @@ func run(ctx context.Context, getenv func(string) string, stderr io.Writer, onLi
 	routerOpts := api.Options{Email: cfg.EmailEnabled()}
 	if cfg.EmailEnabled() {
 		mailer := mail.NewMailer(st, mail.NewResend(cfg.ResendBaseURL, cfg.ResendAPIKey), cfg.EmailFrom, log)
-		mailer.Delay = mailDelay
+		mailer.Delay, mailer.Interval, mailer.Quiet = mailDelay, mailInterval, mailQuiet
+		mailer.Start()
 		defer mailer.Close() // before st.Close, which was deferred earlier
 		routerOpts.Mailer = mailer
 	}

@@ -21,7 +21,7 @@ import { setEmailEnabled } from "../recipients/flag";
 import { lastSendText, MAX_RECIPIENTS, recipientLabel, recipientSummary } from "../recipients/recipients";
 
 // The Roster emails screen (/emails), docs/ux-spec.md §6.7 and docs/designs/RosterEmails*.dc.html:
-// who gets a roster email after each import, and when the last one went. The recipients live only
+// who gets the roster emails and roster changes emails, and when the last one went. The recipients live only
 // on the server (ADR 0005), so the screen loads them on opening and keeps no copy; offline, or
 // when the call fails, it shows the needs-a-connection state as Import does. Tapping a row or Add
 // recipient opens the recipient sheet, which writes the whole list back.
@@ -126,7 +126,7 @@ export function RosterEmails() {
       {data && (
         <div className="flex flex-col">
           <p className="mx-4 mt-1 mb-0 text-callout text-text-muted">
-            When you import a roster, its shifts are emailed to everyone here. Babysitters and notes are left out.
+            Everyone here is emailed when you import a roster, and when shifts change after that. Babysitters and notes are left out.
           </p>
 
           {last && <StatusLine tone={last.failed ? "danger" : "ok"} text={last.text} className="mx-4 mt-3" />}

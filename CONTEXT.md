@@ -141,8 +141,16 @@ shift edits have synced. It covers whole weeks, Monday to Sunday, from the first
 the import changed, and shows each date's shift code only: no babysitters, events or swap marks.
 _Avoid_: cc, copy, notification, newsletter
 
+**Roster changes email**:
+An email of the shift changes no email has covered yet, sent by the server to every recipient once
+the user has stopped making changes. It shows only the dates whose shift code ended up different,
+dated today or later, each with its code before and after. A shift change inside the weeks of a
+roster email is covered by that email instead.
+_Avoid_: change email, update email, swap email, notification
+
 **Recipient**:
-An email address that gets every roster email, optionally belonging to a babysitter.
+An email address that gets every roster email and roster changes email, optionally belonging to a
+babysitter.
 _Avoid_: cc, subscriber, contact
 
 ### Sync

@@ -47,11 +47,6 @@ func BuildRosterEmail(first, last string, shifts map[string]string, today time.T
 		return RosterEmail{}
 	}
 
-	labels := map[string]string{}
-	for _, c := range store.StandardCodes {
-		labels[c.Code] = c.Label
-	}
-
 	var weeks []Week
 	working := 0
 	for d, i := start, 0; !d.After(end); d, i = d.AddDate(0, 0, 1), i+1 {
@@ -66,37 +61,23 @@ func BuildRosterEmail(first, last string, shifts map[string]string, today time.T
 		if i%7 == 0 {
 			row.RowLine = "0"
 		}
-		switch {
-		case code == "":
-			row.Code, row.Label = "–", "Not rostered"
-			row.setChip(unrosteredChip)
+		var c chip
+		row.Code, row.Label, c = display(code)
+		row.ChipBg, row.ChipFg, row.ChipLine = c.bg, c.fg, c.line
+		switch code {
+		case "":
 			row.LabelFg, row.LabelWeight, row.DateFg = unrostered, "400", muted
-		case code == "X":
-			row.Code, row.Label = code, labels[code]
-			row.setChip(chips[code])
+		case "X":
 			row.LabelFg, row.LabelWeight, row.DateFg = dayOffFg, "400", muted
 		default:
 			working++
-			c, ok := chips[code]
-			if !ok {
-				c = otherChip
-			}
-			label, ok := labels[code]
-			if !ok {
-				label = code
-			}
-			row.Code, row.Label = code, label
-			row.setChip(c)
 			row.LabelFg, row.LabelWeight, row.DateFg = ink, "600", ink
 		}
 		w := &weeks[len(weeks)-1]
 		w.Rows = append(w.Rows, row)
 	}
 
-	short := shortDate(start) + " – " + shortDate(end)
-	if end.Year() != today.Year() {
-		short += " " + strconv.Itoa(end.Year())
-	}
+	short := shortRange(start, end, today)
 	heading := longDate(start)
 	if start.Year() != end.Year() {
 		heading += " " + strconv.Itoa(start.Year())
@@ -116,7 +97,32 @@ func BuildRosterEmail(first, last string, shifts map[string]string, today time.T
 	}
 }
 
-func (r *Row) setChip(c chip) { r.ChipBg, r.ChipFg, r.ChipLine = c.bg, c.fg, c.line }
+// display is how both emails show a code: the chip's text, its label and its colours. An Other code
+// is labelled with its letters, and "" is an unrostered date.
+func display(code string) (shown, label string, c chip) {
+	if code == "" {
+		return "–", "Not rostered", unrosteredChip
+	}
+	for _, sc := range store.StandardCodes {
+		if sc.Code == code {
+			return code, sc.Label, chips[code]
+		}
+	}
+	return code, code, otherChip
+}
+
+// shortRange is "26 Oct – 22 Nov", or "26 Oct" when both are one date, with the last date's year
+// when it isn't today's.
+func shortRange(start, end, today time.Time) string {
+	short := shortDate(start)
+	if !start.Equal(end) {
+		short += " – " + shortDate(end)
+	}
+	if end.Year() != today.Year() {
+		short += " " + strconv.Itoa(end.Year())
+	}
+	return short
+}
 
 // longDate is en-AU "Mon 26 Oct"; shortDate is "26 Oct".
 func longDate(d time.Time) string  { return d.Format("Mon 2 Jan") }

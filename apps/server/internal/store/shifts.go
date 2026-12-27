@@ -87,9 +87,10 @@ func (s *Store) ApplyAndPull(ctx context.Context, since int64, push Push) (pull 
 		return Pull{}, err
 	}
 	start := rev
+	now := s.Now().UnixMilli()
 	var recorded []ShiftChange
 	for _, c := range push.Shifts {
-		sc, err := applyShift(ctx, tx, &rev, c)
+		sc, err := applyShift(ctx, tx, &rev, c, now)
 		if err != nil {
 			return Pull{}, err
 		}
@@ -133,9 +134,9 @@ func (s *Store) ApplyAndPull(ctx context.Context, since int64, push Push) (pull 
 }
 
 // applyShift writes one shift edit under last-write-wins, as applyLWW does, and records a
-// shift change when the write changes the date's code and isn't a restore. It returns the
+// shift change, stamped now, when the write changes the date's code and isn't a restore. It returns the
 // recorded change, or nil when it recorded none.
-func applyShift(ctx context.Context, tx *sql.Tx, rev *int64, c Change) (*ShiftChange, error) {
+func applyShift(ctx context.Context, tx *sql.Tx, rev *int64, c Change, now int64) (*ShiftChange, error) {
 	var stored int64
 	var storedCode sql.NullString
 	hadRow := true
@@ -168,9 +169,9 @@ func applyShift(ctx context.Context, tx *sql.Tx, rev *int64, c Change) (*ShiftCh
 		sc.Source = &c.Source
 	}
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO shift_changes (rev, date, from_code, to_code, source, edited_at)
-		 VALUES (?, ?, ?, ?, ?, ?)`,
-		*rev, c.Date, storedCode, c.Code, source, c.EditedAt); err != nil {
+		`INSERT INTO shift_changes (rev, date, from_code, to_code, source, edited_at, recorded_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		*rev, c.Date, storedCode, c.Code, source, c.EditedAt, now); err != nil {
 		return nil, fmt.Errorf("record shift change %s: %w", c.Date, err)
 	}
 	return sc, nil
@@ -263,26 +264,34 @@ func shiftsAfter(ctx context.Context, tx *sql.Tx, rev int64) ([]Shift, error) {
 }
 
 // ShiftsBetween returns the code of each date from first to last (YYYY-MM-DD, inclusive) that
-// has one; dates with no row or the reserved null code are left out.
-func (s *Store) ShiftsBetween(ctx context.Context, first, last string) (map[string]string, error) {
-	rows, err := s.DB.QueryContext(ctx,
+// has one, and the rev they were read at; dates with no row or the reserved null code are left out.
+func (s *Store) ShiftsBetween(ctx context.Context, first, last string) (codes map[string]string, rev int64, err error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer tx.Rollback()
+	if rev, err = readRev(ctx, tx); err != nil {
+		return nil, 0, err
+	}
+	rows, err := tx.QueryContext(ctx,
 		`SELECT date, code FROM shifts WHERE date BETWEEN ? AND ? AND code IS NOT NULL`, first, last)
 	if err != nil {
-		return nil, fmt.Errorf("read shifts between: %w", err)
+		return nil, 0, fmt.Errorf("read shifts between: %w", err)
 	}
 	defer rows.Close()
-	codes := map[string]string{}
+	codes = map[string]string{}
 	for rows.Next() {
 		var date, code string
 		if err := rows.Scan(&date, &code); err != nil {
-			return nil, fmt.Errorf("read shifts between: %w", err)
+			return nil, 0, fmt.Errorf("read shifts between: %w", err)
 		}
 		codes[date] = code
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read shifts between: %w", err)
+		return nil, 0, fmt.Errorf("read shifts between: %w", err)
 	}
-	return codes, nil
+	return codes, rev, nil
 }
 
 func readRev(ctx context.Context, tx *sql.Tx) (int64, error) {

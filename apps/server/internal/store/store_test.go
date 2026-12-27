@@ -25,8 +25,8 @@ func TestOpenCreatesDBInWALModeWithMeta(t *testing.T) {
 		t.Errorf("journal_mode = %q, %v; want wal", mode, err)
 	}
 	v, err := s.SchemaVersion()
-	if err != nil || v != 6 {
-		t.Errorf("SchemaVersion = %d, %v; want 6", v, err)
+	if err != nil || v != 7 {
+		t.Errorf("SchemaVersion = %d, %v; want 7", v, err)
 	}
 }
 

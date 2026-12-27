@@ -34,8 +34,8 @@ image gains no Node dependencies.
 
 - Email is off unless `RESEND_API_KEY` is set: no menu item, the recipients API answers 404, and
   nothing is sent.
-- A roster email waiting out its delay is lost if the server stops first. The screen's last-send
-  line shows whether the latest one went out.
+- A roster email waiting out its delay when the server stops goes out after the next start
+  (ADR 0006). The screen's last-send line shows whether the latest one went out.
 - Changing the email's markup means re-running the render script and committing the template; a
   test fails while the committed template is stale.
 - Each recipient's babysitter is stored but not yet used. A later change may add each babysitter's

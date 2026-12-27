@@ -158,7 +158,7 @@ describe("Roster emails screen", () => {
     expect(screen.getByText("Babysitter: Nan")).toBeInTheDocument();
     expect(screen.getByText("No babysitter")).toBeInTheDocument();
     expect(
-      screen.getByText("When you import a roster, its shifts are emailed to everyone here. Babysitters and notes are left out."),
+      screen.getByText("Everyone here is emailed when you import a roster, and when shifts change after that. Babysitters and notes are left out."),
     ).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Last sent Fri 2 Oct, 6:03 pm to 2 people");
     expect(screen.getByRole("button", { name: "Add recipient" })).toBeInTheDocument();

@@ -446,3 +446,35 @@ func TestImportSyncSendsTheRosterEmail(t *testing.T) {
 		t.Errorf("the Resend key reached the log:\n%s", logs)
 	}
 }
+
+// The running server's ticker emails a synced sheet edit once, without an import.
+func TestSheetEditSendsTheRosterChangesEmail(t *testing.T) {
+	oldInterval, oldQuiet := mailInterval, mailQuiet
+	mailInterval, mailQuiet = 50*time.Millisecond, 100*time.Millisecond
+	t.Cleanup(func() { mailInterval, mailQuiet = oldInterval, oldQuiet })
+	fake := fakeresend.New("re_app_secret")
+	upstream := httptest.NewServer(fake)
+	defer upstream.Close()
+	a := startApp(t, map[string]string{
+		"RESEND_API_KEY":  "re_app_secret",
+		"EMAIL_FROM":      "Roster <roster@example.com>",
+		"RESEND_BASE_URL": upstream.URL,
+	})
+	cookie := a.login(t)
+	if status, b := a.do(t, "PUT", "/api/recipients", "application/json",
+		strings.NewReader(`{"recipients":[{"email":"nan@example.com","babysitter":""}]}`), cookie); status != http.StatusOK {
+		t.Fatalf("PUT /api/recipients = %d %s", status, b)
+	}
+	// Far ahead, since the app runs on the real clock and past dates are never emailed.
+	a.sync(t, cookie, `{"since":0,"changes":[{"date":"2099-12-08","code":"L","editedAt":1000,"source":"sheet"}]}`)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for len(fake.Emails()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	time.Sleep(200 * time.Millisecond) // several more ticks
+	emails := fake.Emails()
+	if len(emails) != 1 || emails[0].Subject != "Roster changes: 8 Dec 2099" || !strings.Contains(emails[0].Text, "Tue 8 Dec: Not rostered → Late") {
+		t.Fatalf("fake emails = %+v; want one roster changes email", emails)
+	}
+}

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Roster Mate — Roster changes email</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<!-- The email a recipient gets, as an email client shows it. Light only: every colour is set
+     explicitly and the message declares color-scheme: light, so a dark client leaves it light.
+     Fonts are the client's system sans-serif and monospace; email clients can't load web fonts reliably. -->
+<div style="width: {{boardWidth}}; min-height: 900px; box-sizing: border-box; padding: {{pagePad}}; background: #F3F4F6; color: #16181D; color-scheme: light; font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <div style="max-width: 560px; margin: 0 auto; background: #FFFFFF; border: 1px solid #E3E6EA; border-radius: 12px; padding: {{cardPad}}; box-sizing: border-box">
+
+    <p style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #5B6270">Roster changes</p>
+    <h1 style="margin: 6px 0 16px; font-size: 24px; line-height: 1.25; font-weight: 700; color: #16181D">{{heading}}</h1>
+
+    <div style="border: 1px solid #E3E6EA; border-radius: 10px; overflow: hidden">
+      <sc-for list="{{rows}}" as="r" hint-placeholder-count="3">
+        <div style="display: flex; align-items: center; min-height: 44px; padding: 6px 12px; box-sizing: border-box; border-top: {{r.rowLine}}">
+          <span style="width: 84px; flex: none; font-size: 15px; color: #16181D">{{r.date}}</span>
+          <span style="margin-left: 8px; width: 34px; height: 26px; flex: none; box-sizing: border-box; border-radius: 6px; border: 1px solid {{r.from.line}}; background: {{r.from.bg}}; color: {{r.from.fg}}; display: flex; align-items: center; justify-content: center; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; font-weight: 700">{{r.from.code}}</span>
+          <span style="width: 24px; flex: none; text-align: center; font-size: 15px; color: #5B6270">→</span>
+          <span style="width: 34px; height: 26px; flex: none; box-sizing: border-box; border-radius: 6px; border: 1px solid {{r.to.line}}; background: {{r.to.bg}}; color: {{r.to.fg}}; display: flex; align-items: center; justify-content: center; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; font-weight: 700">{{r.to.code}}</span>
+          <span style="margin-left: 12px; font-size: 15px; font-weight: 600; color: #16181D">{{r.label}}</span>
+        </div>
+      </sc-for>
+    </div>
+
+    <p style="margin: 24px 0 0; font-size: 13px; line-height: 1.5; color: #5B6270">A Night shift is listed on the date it starts.</p>
+    <p style="margin: 12px 0 0; padding-top: 12px; border-top: 1px solid #E3E6EA; font-size: 12px; line-height: 1.5; color: #6B7280">Sent by Roster Mate when shifts changed.</p>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"narrow":{"editor":"boolean","default":false},"$preview":{"width":640,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    // The roster email's light chip colours (RosterEmailMessage.dc.html).
+    const CODES = {
+      '': { code: '–', label: 'Not rostered', bg: '#FFFFFF', fg: '#9CA3AF', line: '#E3E6EA' },
+      E: { code: 'E', label: 'Early', bg: '#E0F2FE', fg: '#075985', line: '#E0F2FE' },
+      L: { code: 'L', label: 'Late', bg: '#EDE9FE', fg: '#5B21B6', line: '#EDE9FE' },
+      N: { code: 'N', label: 'Night', bg: '#E0E7FF', fg: '#3730A3', line: '#E0E7FF' },
+      X: { code: 'X', label: 'Day off', bg: '#FFFFFF', fg: '#6B7280', line: '#D0D4DA' }
+    };
+    const p = this.props || {};
+    const narrow = p.narrow === true || p.narrow === 'true';
+    const rows = [['Tue 3 Nov', 'E', 'L'], ['Thu 5 Nov', 'N', 'X'], ['Mon 9 Nov', '', 'E']].map(([date, a, b], i) => ({
+      date, from: CODES[a], to: CODES[b], label: CODES[a].label + ' → ' + CODES[b].label,
+      rowLine: i === 0 ? '0' : '1px solid #EEF0F2'
+    }));
+    return {
+      boardWidth: narrow ? '375px' : '640px',
+      pagePad: narrow ? '0' : '32px 40px',
+      cardPad: narrow ? '20px 16px' : '28px 28px',
+      heading: rows.length + ' shifts changed',
+      rows
+    };
+  }
+}
+</script>
+</body>
+</html>
