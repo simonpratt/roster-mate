@@ -23,6 +23,9 @@ func TestValidate(t *testing.T) {
 			{Date: "3/11/2026", Code: code("E"), RawCode: "E"},
 			{Date: "2026-11-07", Code: code("se"), RawCode: "se"},
 			{Date: "2026-11-08", Code: nil, RawCode: ""},
+			{Date: "2026-11-09", Code: code("N2"), RawCode: "N2"},
+			{Date: "2026-11-10", Code: code("N2"), RawCode: ""},
+			{Date: "2026-11-11", Code: code(""), RawCode: ""},
 		},
 		Warnings: []string{"Week of 10 Nov is partly obscured"},
 	}
@@ -30,9 +33,12 @@ func TestValidate(t *testing.T) {
 
 	want := []Proposed{
 		{Date: "2026-11-03", Code: code("L"), RawCode: "L"},
+		{Date: "2026-11-04", Code: nil, RawCode: "ABC"},
 		{Date: "2026-11-05", Code: code("SE"), RawCode: "SE", Uncertain: true},
 		{Date: "2026-11-06", Code: nil, RawCode: "A/L"},
 		{Date: "2026-11-07", Code: code("SE"), RawCode: "se"},
+		{Date: "2026-11-09", Code: nil, RawCode: "N2"},
+		{Date: "2026-11-10", Code: nil, RawCode: "N2"},
 	}
 	if !reflect.DeepEqual(got.Shifts, want) {
 		g, _ := json.Marshal(got.Shifts)
@@ -45,7 +51,7 @@ func TestValidate(t *testing.T) {
 	if len(got.Warnings) != 6 || got.Warnings[0] != "Week of 10 Nov is partly obscured" {
 		t.Fatalf("warnings = %q", got.Warnings)
 	}
-	for _, needle := range []string{`"2026-02-30"`, `"ABC"`, "2026-11-03: kept the first", `"3/11/2026"`, "2026-11-08"} {
+	for _, needle := range []string{`"2026-02-30"`, "2026-11-03: kept the first", `"3/11/2026"`, "2026-11-08", "2026-11-11"} {
 		if !strings.Contains(strings.Join(got.Warnings, "\n"), needle) {
 			t.Errorf("no warning mentions %s: %q", needle, got.Warnings)
 		}
@@ -70,6 +76,10 @@ func TestBuildPrompt(t *testing.T) {
 		"a Night shift that runs past midnight belongs to the date it starts on",
 		"set code to null and put the cell's text in rawCode",
 		"set personFound to false",
+		"rows labelled by ward",
+		"A missing name alone is not a reason to set personFound to false",
+		"at most one shift for each date",
+		`"N2" is not N`,
 		"uncertain",
 	} {
 		if !strings.Contains(p, needle) {

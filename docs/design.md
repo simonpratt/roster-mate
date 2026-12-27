@@ -359,16 +359,19 @@ missing field `400`.
   Structured outputs replaces a forced tool call: `claude-sonnet-5-5` and other current models
   reject `tool_choice` of type `tool` with a 400.
 - The system prompt (`extract.BuildPrompt`) includes: `ROSTER_NAME`, today's date in `TZ` (for
-  inferring missing years), the five standard codes with meanings, to read only that person's row
-  and set `personFound: false` when the name is absent, that a shift belongs to the date it starts
+  inferring missing years), the five standard codes with meanings, whose rows to read (on a roster
+  of several people, only that person's row, with `personFound: false` when the name is absent; on
+  one person's own roster, a single row or several rows by ward, every row, named or not, combined
+  into one shift per date), that a shift belongs to the date it starts
   on (a Night shift running past midnight is dated by its start, as rosters print it), and the cell
   rules in order: map synonyms first ("OFF", "RDO", "/", blank-but-marked-off → `X`; "AM" → `E`;
   "PM" → `L`); then return any other cell of one or two letters as an Other code (uppercased, e.g.
   "se" → `SE`); and set `code: null` with the original text in `rawCode` only when a cell can't be
-  a code (longer than two letters or not letters, e.g. "A/L"). Low-confidence reads are marked
+  a code (longer than two letters or not all letters, e.g. "A/L" or "N2"). Low-confidence reads are marked
   `uncertain`.
-- The server validates the answer (`extract.Validate`): an entry with an invalid date, a code not
-  matching `^[A-Z]{1,2}$` (after uppercasing), or a null code with no `rawCode` is dropped with a
+- The server validates the answer (`extract.Validate`): a code not matching
+  `^[A-Z]{1,2}$` (after uppercasing) becomes `null` with its text in `rawCode`, so the date reaches
+  the review as an Unmapped code. An entry with an invalid date or no text at all is dropped with a
   warning, as is every reading of a date after the first. It returns `200` with the validated
   payload.
 - A failed call, a refusal, a cut-off or unparseable answer, or the 90s timeout → `502

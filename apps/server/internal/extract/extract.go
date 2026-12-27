@@ -17,8 +17,8 @@ type Extractor interface {
 	Extract(ctx context.Context, img []byte, mediaType string) (Result, error)
 }
 
-// Result is what an extraction proposes. PersonFound is false when the roster has no row for
-// the configured name.
+// Result is what an extraction proposes. PersonFound is false when the roster names
+// other people but not the configured one; a roster of one unnamed person's shifts counts as found.
 type Result struct {
 	PersonFound bool       `json:"personFound"`
 	Shifts      []Proposed `json:"shifts"`
@@ -26,7 +26,7 @@ type Result struct {
 }
 
 // Proposed is one proposed shift: a code on a Date. Code is nil when the cell can't be a code
-// (such as "A/L"); RawCode then holds the cell's text for the user to resolve.
+// (such as "A/L" or "N2"); RawCode then holds the cell's text for the user to resolve.
 type Proposed struct {
 	Date      string  `json:"date"`
 	Code      *string `json:"code"`
@@ -34,9 +34,10 @@ type Proposed struct {
 	Uncertain bool    `json:"uncertain"`
 }
 
-// Validate keeps the proposed shifts with a real YYYY-MM-DD date and a valid code (or a null
-// code with the cell's text), and the first reading of each date. Every entry it drops becomes
-// a warning. Shifts and Warnings are never nil, so they encode as JSON arrays.
+// Validate keeps the proposed shifts with a real YYYY-MM-DD date and some text read from the
+// cell, and the first reading of each date. Text that isn't a valid code becomes an unmapped code
+// (a null Code with the text in RawCode), so its date still reaches the review. Every entry it
+// drops becomes a warning. Shifts and Warnings are never nil, so they encode as JSON arrays.
 func Validate(r Result) Result {
 	out := Result{PersonFound: r.PersonFound, Shifts: []Proposed{}, Warnings: []string{}}
 	for _, w := range r.Warnings {
@@ -54,12 +55,16 @@ func Validate(r Result) Result {
 		}
 		if p.Code != nil {
 			code := strings.ToUpper(strings.TrimSpace(*p.Code))
-			if !store.ValidCode(code) {
-				out.Warnings = append(out.Warnings, fmt.Sprintf("Skipped %s: %q is not a shift code", p.Date, *p.Code))
-				continue
+			if store.ValidCode(code) {
+				p.Code = &code
+			} else {
+				p.Code = nil
+				if p.RawCode == "" {
+					p.RawCode = code
+				}
 			}
-			p.Code = &code
-		} else if p.RawCode == "" {
+		}
+		if p.Code == nil && p.RawCode == "" {
 			out.Warnings = append(out.Warnings, fmt.Sprintf("Skipped %s: no code was read", p.Date))
 			continue
 		}
